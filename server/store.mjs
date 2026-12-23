@@ -11,6 +11,7 @@ import {embeddingText,semanticRank} from './search.mjs';
 import {sourceInfo,sourceKind,sources} from './sources.mjs';
 import {civitaiId} from './civitai.mjs';
 import {createPoses} from './poses.mjs';
+import {conceptLabels,conceptWords,subConcepts} from '../src/sub-concepts.js';
 export function imageThemes(provider,generation){
  const values=provider==='civitai'?generation.civitai_tags:
   ['zzai','opennana'].includes(provider)?generation.tags:null;
@@ -144,6 +145,7 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
   CASE WHEN p.image IS NOT NULL THEN 1 ELSE 0 END AS has_image,p.created_at
   FROM fragments f JOIN prompts p ON p.id=f.prompt_id`;
  const firstTag=pg?"f.tags::jsonb->>0":"json_extract(f.tags,'$[0]')";
+ const fragmentName="COALESCE(json_extract(f.metadata,'$.name'),'')";
  const fragmentConcept=`COALESCE(NULLIF(json_extract(f.metadata,'$.name'),''),${firstTag},'')`;
  function fragmentWhere({category='',favorite=false,provider='',concept='',polarity=''}={},extra=[]){
   const conditions=[...extra],args=[];
@@ -167,7 +169,11 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
    conditions.push(pg?'f.prompt_id IN (SELECT value::integer FROM jsonb_array_elements_text(?::jsonb))':'f.prompt_id IN (SELECT value FROM json_each(?))');
    args.push(JSON.stringify(ids));
   }
-  if(concept){conditions.push(fragmentConcept+'=?');args.push(concept);}
+  if(concept){
+   const words=conceptWords(category,concept);
+   if(words){conditions.push('('+fragmentName+' IN ('+words.map(()=>'?').join(',')+') OR '+words.map(()=>'instr(f.tags,?)>0').join(' OR ')+')');args.push(...words,...words.map(w=>JSON.stringify(w)));}
+   else{conditions.push(fragmentConcept+'=?');args.push(concept);}
+  }
   if(polarity){conditions.push("CASE WHEN json_extract(f.metadata,'$.polarity')='negative' THEN 'negative' ELSE 'positive' END=?");args.push(polarity);}
   return {where:conditions.length?' WHERE '+conditions.join(' AND '):'',args};
  }
@@ -379,13 +385,13 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
   taxonomyStats({gallery=false,grouped=false,provider='',favorite=false}={}){
    const {where,args}=fragmentWhere({provider,favorite},["length(f.taxonomy_keys)>2",...(gallery?['p.image IS NOT NULL']:[])]);
    const join=gallery?' JOIN prompts p ON p.id=f.prompt_id':'';
-   const rows=db.prepare('SELECT f.id,f.prompt_id,f.taxonomy_keys,'+fragmentConcept+' AS concept FROM fragments f'+join+where).iterate(...args);
+   const rows=db.prepare('SELECT f.id,f.prompt_id,f.taxonomy_keys,f.tags,'+fragmentName+' AS name FROM fragments f'+join+where).iterate(...args);
    const counts=new Map(),concepts=new Map();
-   const add=(key,id,concept='')=>{for(const k of new Set([key,key.split(' / ')[0]])){if(!counts.has(k))counts.set(k,new Set());counts.get(k).add(id);}
-    if(concept&&key.includes(' / ')){if(!concepts.has(key))concepts.set(key,new Map());const c=concepts.get(key);if(!c.has(concept))c.set(concept,new Set());c.get(concept).add(id);}};
-   for(const row of rows)for(const key of row.taxonomy_keys.split('\n'))if(key)add(key,gallery||grouped?row.prompt_id:row.id,row.concept);
+   const add=(key,id,labels=[])=>{for(const k of new Set([key,key.split(' / ')[0]])){if(!counts.has(k))counts.set(k,new Set());counts.get(k).add(id);}
+    for(const label of labels){if(!concepts.has(key))concepts.set(key,new Map());const c=concepts.get(key);if(!c.has(label))c.set(label,new Set());c.get(label).add(id);}};
+   for(const row of rows)for(const key of row.taxonomy_keys.split('\n'))if(key)add(key,gallery||grouped?row.prompt_id:row.id,subConcepts(key).length?conceptLabels(key,[row.name,...JSON.parse(row.tags)]):[]);
    if(gallery||grouped)for(const p of this.gallery({provider},gallery))for(const e of technicalEntries(p))add(e.key,p.id);
-   return taxonomy.map(([label,subs])=>({label,count:counts.get(label)?.size||0,children:subs.map(sub=>{const key=label+' / '+sub;return {label:sub,key,count:counts.get(key)?.size||0,concepts:[...(concepts.get(key)||[])].map(([label,ids])=>({label,count:ids.size})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label)).slice(0,50)};})}));
+   return taxonomy.map(([label,subs])=>({label,count:counts.get(label)?.size||0,children:subs.map(sub=>{const key=label+' / '+sub;return {label:sub,key,count:counts.get(key)?.size||0,concepts:[...(concepts.get(key)||[])].map(([label,ids])=>({label,count:ids.size})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label))};})}));
   },
   reclassify,updateFragment,importBackup,collectionDuplicate,prepareImageHashes,mergeOpenNanaSource,saveCollected,
   promptText(id){return db.prepare('SELECT original_text FROM prompts WHERE id=?').get(id)?.original_text??null;},
