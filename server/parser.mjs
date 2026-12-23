@@ -1,4 +1,5 @@
 import {directionConflict,fragmentEvidence} from './concepts.mjs';
+import {isNegation} from '../src/taxonomy.js';
 export const categories = [
   ['subject','主体','女性 男性 人物 少女 成年 模特 动物 建筑 商品'],
   ['face','面部与五官','眼睛 眼型 杏仁眼 眼尾 虹膜 睫毛 鼻梁 鼻尖 唇形 嘴唇 下巴 下颌 脸颊 眉毛 面部 五官 脸型'],
@@ -65,7 +66,19 @@ const groups = [
  ['侧光','侧面照明','side lighting','side light'],
  ['逆光','背光','轮廓光','backlight','rim light']
 ];
-export function parsePrompt(text) {
+// 不描述画面的碎片：采集网站的按钮文字、单独的编号、独占一行的小标题
+const siteText=/^(?:查看 API 模型|探索更多图片和视频提示词.*)$/u;
+export function isNoise(value,source='',start=0){
+ const text=value.trim();
+ if(siteText.test(text)||/^\d{1,3}$/.test(text)||/^[^:：\n]{1,60}[:：]$/u.test(text))return true;
+ if(!/^(?:\[[^\[\]]{1,20}\]|【[^【】]{1,20}】)$/u.test(text)||!source)return false;
+ return /(?:^|\n)[ \t]*$/.test(source.slice(0,start))&&/^[ \t]*\n/.test(source.slice(start+value.length));
+}
+export function parsePrompt(text){
+ const kept=splitFragments(text,true);
+ return kept.length?kept:splitFragments(text,false);
+}
+function splitFragments(text,skipNoise){
   const fragments=[];
   // Keep dependent comma-separated clauses together unless their dominant category changes.
   const parts=[...text.matchAll(/(?:[^。！？；;\n，,!? .]|[ ]|\.(?!\s|$))+/gu)];
@@ -73,6 +86,7 @@ export function parsePrompt(text) {
     const raw=part[0].trim();
     if(!raw) continue;
     const start=part.index+part[0].indexOf(raw);
+    if(skipNoise&&isNoise(raw,text,start))continue;
     const hits=categories.map(c=>({id:c.id,words:c.words.filter(w=>hasWord(raw,w))}))
       .filter(c=>c.words.length).sort((a,b)=>b.words.length-a.words.length);
     let category=hits[0]?.id||'other';
@@ -82,10 +96,11 @@ export function parsePrompt(text) {
     if(hits.some(h=>h.id==='hair') && /发丝|碎发|头发|发梢/.test(raw)) category='hair';
     if(hits.some(h=>h.id==='lighting') && /side light|daylight|sunlight|backlight|rim light|shadow|soft light|hard light|striped light|window light/i.test(raw))category='lighting';
     if(hits.some(h=>h.id==='pose') && /chin rest|hand on chin|resting chin|leaning|sitting|standing|elbow|kneeling/i.test(raw))category='pose';
-    if(hits.some(h=>h.id==='constraint')) category='constraint';
+    const negated=isNegation(raw);
+    if(negated||hits.some(h=>h.id==='constraint')) category='constraint';
     const tags=[...new Set(hits.flatMap(h=>h.words))];
     const previous=fragments.at(-1);
-    if(previous && previous.category===category && category!=='other' && /^[，,\s]*$/u.test(text.slice(previous.end,start)) && start-previous.start<140){
+    if(previous && previous.category===category && isNegation(previous.text)===negated && category!=='other' && /^[，,\s]*$/u.test(text.slice(previous.end,start)) && start-previous.start<140){
       previous.end=start+raw.length; previous.text=text.slice(previous.start,previous.end); previous.tags=[...new Set([...previous.tags,...tags])];
     } else fragments.push({text:raw,start,end:start+raw.length,category,tags});
   }

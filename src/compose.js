@@ -19,13 +19,15 @@ export function parseSections(value){
 }
 const negativeHeader=s=>/^(negative(?: prompt| prompts)?|负向提示词|负向描述)$/i.test(s.trim());
 const paragraph=parts=>parts.reduce((acc,t)=>acc?acc+(/[.!?;。！？；]$/.test(acc)?' ':'. ')+t:t,'');
+// 负向提示词里直接写不想要的东西，去掉句首的否定词，避免“no 水印”变成双重否定
+const plainNegative=text=>text.replace(/(^|[,，、\n]\s*)(?:no|without|avoid|不要|避免|禁止|没有|无任何)\s*(?=\S)/giu,(m,lead,offset,whole)=>/^[a-z]+$/i.test(m.slice(lead.length))?m:lead).trim();
 export function composeSections(items,model='structured'){
  const unique=[...new Map(items.map(f=>[f.id??f.text,f])).values()];
- if(model!=='structured'){const sep=model==='flux'?'. ':model==='sdxl'?', ':'，';return {positive:unique.filter(f=>f.polarity!=='negative').map(f=>f.text).join(sep),negative:unique.filter(f=>f.polarity==='negative').map(f=>f.text).join(sep)};}
+ if(model!=='structured'){const sep=model==='flux'?'. ':model==='sdxl'?', ':'，';return {positive:unique.filter(f=>f.polarity!=='negative').map(f=>f.text).join(sep),negative:unique.filter(f=>f.polarity==='negative').map(f=>plainNegative(f.text)).join(sep)};}
  const rows=new Map(),neg=new Set();let explicit=false;
  const add=(section,text)=>{if(!text.trim())return;const k=section.toLowerCase();if(!rows.has(k))rows.set(k,{section,parts:new Set()});rows.get(k).parts.add(text.trim());};
  for(const f of unique){const sections=parseSections(f.text);
-  if(f.polarity==='negative'){for(const t of sections.length?sections.map(r=>r.content):[f.text])neg.add(t);continue;}
+  if(f.polarity==='negative'){for(const t of sections.length?sections.map(r=>r.content):[f.text])neg.add(plainNegative(t));continue;}
   if(sections.length){explicit=true;for(const r of sections)if(negativeHeader(r.section))neg.add(r.content);else add(r.section,r.content);}
   else add(sectionFor(f),f.text);
  }

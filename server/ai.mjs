@@ -1,5 +1,5 @@
 import {parseSections} from '../src/compose.js';
-import {validPath,taxonomy} from '../src/taxonomy.js';
+import {validPath,taxonomy,isNegation} from '../src/taxonomy.js';
 import {createHash} from 'node:crypto';
 import {categories,parsePrompt} from './parser.mjs';
 import {inferParts} from './concepts.mjs';
@@ -32,7 +32,7 @@ export function validateModelFragments(source,result){
  return fragments;
 }
 const parts=['额头','眉眼','眉毛','眼睛','眼尾','虹膜','睫毛','鼻梁','鼻尖','嘴唇','嘴角','脸颊','下巴','下颌','耳朵','脖子','肩部','双肩','锁骨','躯干','腰部','手臂','手肘','手掌','手指','左手','右手','双手','腿部','膝盖','脚踝','面部','头部'];
-export function parseLocal(text){return parsePrompt(text).map(p=>({...p,...metadata({...p,body_parts:[...new Set([...parts.filter(x=>p.text.includes(x)),...inferParts(p.text)])],polarity:p.category==='constraint'&&/避免|禁止|不要|不得|no |without|negative/i.test(p.text)?'negative':'positive'})}));}
+export function parseLocal(text){return parsePrompt(text).map(p=>({...p,...metadata({...p,body_parts:[...new Set([...parts.filter(x=>p.text.includes(x)),...inferParts(p.text)])],polarity:isNegation(p.text)||p.category==='constraint'&&/避免|禁止|不要|不得|no |without|negative/i.test(p.text)?'negative':'positive'})}));}
 function localResult(text,warning){
  const fragments=parseLocal(text);
  return {fragments,title:suggestTitle(text,fragments),mode:'rule',warning};

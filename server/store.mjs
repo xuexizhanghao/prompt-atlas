@@ -1,8 +1,8 @@
 import {openPostgres} from './postgres.mjs';
-import {taxonomy, classifyFragment, technicalEntries, matchesPath, isTaxFilter, groups, isGroupFilter, groupMajors, groupOf, groupEntries, conceptOf, validPath, workflowResources} from '../src/taxonomy.js';
+import {taxonomy, classifyFragment, technicalEntries, matchesPath, isTaxFilter, groups, isGroupFilter, groupMajors, groupOf, groupEntries, isNegation, conceptOf, validPath, workflowResources} from '../src/taxonomy.js';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
-import {categories,score,matchesDirection} from './parser.mjs';
+import {categories,score,matchesDirection, isNoise} from './parser.mjs';
 import {metadata,parseLocal} from './ai.mjs';
 import {normalizeAutoTitle,suggestTitle} from './title.mjs';
 import {hasBodyPart,fragmentEvidence} from './concepts.mjs';
@@ -192,6 +192,33 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
    exec('COMMIT');return true;
   }catch(e){exec('ROLLBACK');throw e;}
  }
+ // 按当前规则重算已入库片段。只处理规则归类的片段；手动归类和 AI 归类保持不变。
+ function reclassify({apply=false,removeNoise=false}={}){
+  const report={fragments:0,kept_manual_or_ai:0,paths_changed:0,marked_negative:0,noise:0,noise_removed:0,unclassified_before:0,unclassified_after:0};
+  const changes=[],noise=[],original=db.prepare('SELECT original_text FROM prompts WHERE id=?');
+  for(const row of db.prepare('SELECT id,prompt_id,text,start,category,tags,metadata,taxonomy_keys,favorite FROM fragments ORDER BY id').all()){
+   report.fragments++;
+   const info=metadata(JSON.parse(row.metadata)),before=row.taxonomy_keys||'\n\n',empty=keys=>Number(keys==='\n\n');
+   if(Array.isArray(info.taxonomy_paths)||info.parser!=='rule'){report.kept_manual_or_ai++;report.unclassified_before+=empty(before);report.unclassified_after+=empty(before);continue;}
+   report.unclassified_before+=empty(before);
+   if(!row.favorite&&isNoise(row.text,/^[\[【]/.test(row.text)?original.get(row.prompt_id).original_text:'',row.start)){report.noise++;noise.push(row);if(removeNoise)continue;}
+   const negative=isNegation(row.text)&&info.polarity!=='negative',next=negative?{...info,polarity:'negative'}:info,category=negative?'constraint':row.category;
+   const keys=taxonomyKeys(row.text,category,JSON.parse(row.tags),next);
+   report.unclassified_after+=empty(keys);report.marked_negative+=Number(negative);report.paths_changed+=Number(keys!==before);
+   if(negative||keys!==before)changes.push([category,JSON.stringify(next),keys,row.id,negative]);
+  }
+  if(!apply)return report;
+  exec('BEGIN');
+  try{
+   const update=db.prepare('UPDATE fragments SET category=?,metadata=?,taxonomy_keys=? WHERE id=?'),stale=db.prepare('DELETE FROM fragment_embeddings WHERE fragment_id=?'),remove=db.prepare('DELETE FROM fragments WHERE id=?');
+   for(const [category,info,keys,id,negative] of changes){update.run(category,info,keys,id);if(negative)stale.run(id);}
+   if(removeNoise){
+    const left=new Map();for(const {prompt_id,n} of db.prepare('SELECT prompt_id,count(*) AS n FROM fragments GROUP BY prompt_id').all())left.set(prompt_id,Number(n));
+    for(const row of noise){if(left.get(row.prompt_id)<=1)continue;left.set(row.prompt_id,left.get(row.prompt_id)-1);stale.run(row.id);remove.run(row.id);report.noise_removed++;}
+   }
+   exec('COMMIT');return report;
+  }catch(e){exec('ROLLBACK');throw e;}
+ }
  function pendingEmbeddings(key,limit=32){
   const rows=db.prepare('SELECT f.id FROM fragments f LEFT JOIN fragment_embeddings e ON e.fragment_id=f.id AND e.index_key=? WHERE e.fragment_id IS NULL ORDER BY f.id LIMIT ?').all(key,limit);
   const select=db.prepare(`SELECT f.*,p.title,p.source,json_extract(p.generation,'$.format') AS source_format,CASE WHEN p.image IS NOT NULL THEN 1 ELSE 0 END AS has_image,p.created_at FROM fragments f JOIN prompts p ON p.id=f.prompt_id WHERE f.id=?`);
@@ -357,7 +384,7 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
    if(gallery||grouped)for(const p of this.gallery({provider},gallery))for(const e of technicalEntries(p))add(e.key,p.id);
    return taxonomy.map(([label,subs])=>({label,count:counts.get(label)?.size||0,children:subs.map(sub=>{const key=label+' / '+sub;return {label:sub,key,count:counts.get(key)?.size||0,concepts:[...(concepts.get(key)||[])].map(([label,ids])=>({label,count:ids.size})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label)).slice(0,50)};})}));
   },
-  updateFragment,importBackup,collectionDuplicate,prepareImageHashes,mergeOpenNanaSource,saveCollected,
+  reclassify,updateFragment,importBackup,collectionDuplicate,prepareImageHashes,mergeOpenNanaSource,saveCollected,
   promptText(id){return db.prepare('SELECT original_text FROM prompts WHERE id=?').get(id)?.original_text??null;},
   // MCP-specific bounded readers omit image blobs and raw workflow JSON.
   listPromptSummaries({q='',limit=10,offset=0}={}){

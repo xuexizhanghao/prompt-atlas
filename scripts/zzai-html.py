@@ -101,6 +101,8 @@ def parse(mode,html,base):
         if not lang:continue
         stop=next((h[0] for h in all_h if h[0]>i),end)
         val=body(p.tokens,j+1,min(stop,end))
+        # 页面底部的按钮文字会混进正文末尾
+        val=re.sub(r"(?:\s*(?:查看 API 模型|探索更多图片和视频提示词[^\n]*))+\s*$","",val)
         if val:langs[lang]=val
     if not langs: raise ValueError("no explicit Chinese or English prompt")
     # Only the image between the title and the prompt heading; do not use unrelated recommended cards.

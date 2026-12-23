@@ -43,3 +43,13 @@ node scripts/import-collected.mjs --apply
 脚本先备份正式数据库，再验证采集记录与图片校验和；原文重复记录跳过。采集目录必须位于 data/civitai-validation/。数据库备份并不包含整个验证目录。
 
 Windows 的实际部署仍需在目标机器验证；本包不含 Docker Desktop 安装程序或预构建镜像。
+
+## 归类规则更新后重新归类
+
+新入库的提示词直接使用新规则；已入库的片段需要执行一次命令。手动归类、AI 归类的片段不会改动，原文不受影响，收藏的片段不会被删除。
+
+1. 运行 `backup-windows.cmd` 备份 PostgreSQL。
+2. 预览，不写数据库：`docker exec prompt-atlas-app-1 node scripts/reclassify.mjs`
+3. 确认数量后写入：`docker exec prompt-atlas-app-1 node scripts/reclassify.mjs --apply --backed-up`
+
+加上 `--remove-noise` 会同时删除网页按钮文字、单独编号和小标题这类碎片。被识别为负向的片段会重建向量索引，配置了 Embedding API 时会产生少量调用。
