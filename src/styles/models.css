@@ -1,0 +1,25 @@
+.model-browser{max-width:1480px;margin:auto;padding-inline:clamp(16px,4vw,48px)}
+.model-back{display:inline-flex;align-items:center;gap:4px;margin-bottom:4px;color:var(--accent);font-size:var(--text-sm)}
+.model-back:hover{text-decoration:underline;text-underline-offset:3px}
+.model-filters{display:grid;grid-template-columns:repeat(5,minmax(120px,1fr)) auto;gap:12px;align-items:end;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.model-filters input,.model-filters select{height:36px}
+.model-filter-actions{display:flex;gap:4px}.model-filter-actions button{min-height:36px}
+.online-model-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:24px 16px}
+.online-model-card{min-width:0}
+.online-card-photo{display:block;width:100%;padding:0;border:0;border-radius:var(--radius-lg);aspect-ratio:4/5;background:var(--subtle);overflow:hidden;color:var(--muted)}
+.online-card-photo img,.online-version-image{display:block;width:100%;height:100%;object-fit:cover;transition:transform 700ms var(--ease)}
+.online-model-card:hover img{transform:scale(1.045)}
+.model-bone{aspect-ratio:4/5;border-radius:var(--radius-lg)}
+.online-card-body{padding:9px 2px 0}
+.online-card-body h2 button{display:block;width:100%;min-height:0;padding:0;border:0;background:transparent;text-align:left;font-size:var(--text-base);font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.online-card-body h2 button:hover{color:var(--accent)}
+#moreModels{display:block;margin:28px auto 0;min-width:180px}
+.online-model-dialog{width:min(940px,calc(100vw - 32px))}
+.online-version{padding:12px 0;border-top:1px solid var(--line)}
+.online-version>*+*{margin-top:8px}
+.online-version summary{font-weight:600}
+.online-version-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+.online-version-grid a{display:block;aspect-ratio:1;overflow:hidden;border-radius:var(--radius-md);background:var(--subtle)}
+.online-original-link{display:inline-block;color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+@media(max-width:1050px){.model-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.model-filters,.online-model-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

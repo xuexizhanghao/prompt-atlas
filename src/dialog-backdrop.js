@@ -22,6 +22,6 @@ for(const dialog of document.querySelectorAll('dialog')){
   reset();
   event.preventDefault();
   event.stopPropagation();
-  dialog.close();
+  if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();
  });
 }

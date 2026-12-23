@@ -1,3 +1,6 @@
+import {hydrateIcons} from './icons.js';
+import {initTheme} from './theme.js';
+hydrateIcons();initTheme(document.getElementById('themeToggle'));
 const form=document.getElementById('modelFilters');
 const list=document.getElementById('modelList');
 const more=document.getElementById('moreModels');
@@ -53,17 +56,19 @@ async function load(page){
  try{
   const data=await api('models?'+params,page.controller.signal);
   if(current!==page)return;
+  if(!appending)list.replaceChildren();
   const fresh=data.items.filter(model=>{
    if(seen.has(model.id))return false;
    seen.add(model.id);
    return true;
   });
-  list.append(...fresh.map(card));
+  list.append(...fresh.map((model,i)=>{const node=card(model);node.classList.add('enter');node.style.setProperty('--i',Math.min(i,12));return node;}));
   page.cursor=data.nextCursor===page.cursor?null:data.nextCursor;
   more.hidden=!page.cursor;
   status.textContent=seen.size?'已加载 '+seen.size+' 个模型':'未找到符合条件的模型';
  }catch(error){
   if(current===page&&!page.controller.signal.aborted){
+   if(!appending)list.replaceChildren();
    status.textContent=error.message;
    if(!appending)status.append(' ',button('重试',()=>load(page)));
   }
@@ -77,7 +82,7 @@ function search(){
  const params=new URLSearchParams();
  for(const [key,value] of new FormData(form))if(value.trim())params.set(key,value.trim());
  current={params,cursor:null,loading:false,controller:new AbortController()};
- list.replaceChildren();
+ list.replaceChildren(...Array.from({length:8},()=>element('div',{class:'bone model-bone'})));
  seen.clear();
  more.hidden=true;
  void load(current);

@@ -137,8 +137,10 @@ server/concepts.mjs 中英文视觉概念及方向证据
 server/recommend.mjs 相似原文与可追溯片段推荐
 benchmarks/retrieval.mjs 固定检索回归样例
 src/index.html      应用结构
-src/style.css       响应式样式
-src/app.js          应用交互
+src/styles/         设计令牌（tokens）、基础控件、布局、组件与弹窗样式，支持深浅主题
+src/app.js          应用交互与列表渲染
+src/collector-panel.js 网站采集面板
+src/dom.js / feedback.js / motion.js / layout.js / theme.js / icons.js  DOM 工具、提示与确认、动效、抽屉与快捷键、主题、图标
 tests/              自动化测试
 data/               本地数据库（不提交）
 docs/               开发记录
