@@ -53,3 +53,13 @@ Windows 的实际部署仍需在目标机器验证；本包不含 Docker Desktop
 3. 确认数量后写入：`docker exec prompt-atlas-app-1 node scripts/reclassify.mjs --apply --backed-up`
 
 加上 `--remove-noise` 会同时删除网页按钮文字、单独编号和小标题这类碎片。被识别为负向的片段会重建向量索引，配置了 Embedding API 时会产生少量调用。
+
+## 分析重复片段
+
+统计有多少片段完全相同、写法接近或意思相同，供决定合并规则时参考。命令只读：不写数据库，不生成文件，不调用外部接口。
+
+- 文字报告：`docker exec prompt-atlas-app-1 node scripts/analyze-duplicates.mjs`
+- 显示更多样例：加 `--examples=30`
+- 调整门槛：`--text=0.8`、`--semantic=0.92`，数值越低归组越多，也越容易误合并
+
+“意思相同”依赖已建好的向量索引，没有索引时会跳过。默认最多比较 8000 条，可用 `--semantic-limit` 调整，数值翻倍时耗时约为四倍。
