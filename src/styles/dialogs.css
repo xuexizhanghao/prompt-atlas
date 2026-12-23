@@ -107,3 +107,13 @@ dialog>form{display:flex;flex-direction:column;min-height:0}
  .dialog-body,.dialog-foot,#detailPanel{padding-inline:16px}.dialog-head{padding-left:16px}
 }
 @media(max-width:480px){.form-grid,.preview-row{grid-template-columns:minmax(0,1fr)}}
+
+/* 姿势上传 */
+.drop-zone{display:grid;justify-items:center;gap:8px;padding:26px 16px;border:1.5px dashed var(--line-strong);border-radius:var(--radius-lg);text-align:center;transition:border-color var(--fast),background-color var(--fast)}
+.drop-zone.is-over{border-color:var(--accent);background:var(--accent-soft)}
+#poseDrafts:empty{display:none}
+.pose-draft{display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.pose-draft img{width:84px;height:112px;flex:none;object-fit:cover;border-radius:var(--radius-md);background:var(--subtle)}
+.pose-fields{flex:1;min-width:0;display:grid;gap:8px}
+.pose-line{display:grid;grid-template-columns:minmax(0,1fr) 140px;gap:8px}
+@media(max-width:480px){.pose-line{grid-template-columns:minmax(0,1fr)}.pose-draft img{width:60px;height:80px}}

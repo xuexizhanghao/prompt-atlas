@@ -30,7 +30,7 @@ export function createHandler(store,root,ai=createAI(),batch=null,indexer=null,c
     if(origin&&origin!=='http://'+req.headers.host&&origin!=='https://'+req.headers.host)return send({error:'禁止跨来源修改'},403);
     if((req.method==='POST'||req.method==='PATCH')&&req.headers&&!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||''))return send({error:'请求必须使用 JSON'},415);
    }
-   const match=url.pathname.match(/^\/api\/(fragments|prompts)\/(\d+)$/);
+   const match=url.pathname.match(/^\/api\/(fragments|prompts)\/(\d+)$/),pose=url.pathname.match(/^\/api\/poses\/(\d+)$/);
    if(req.method==='GET'){
     const modelDetail=url.pathname.match(/^\/api\/civitai\/models\/(\d+)$/);
     if(modelDetail||['/api/civitai/models','/api/civitai/model-filters'].includes(url.pathname)){
@@ -52,6 +52,13 @@ export function createHandler(store,root,ai=createAI(),batch=null,indexer=null,c
       const info=await stat(file);if(!info.isFile()||info.size>8*1024*1024)return send({error:'源文件不存在或超过下载上限'},404);
       const bytes=await readFile(file);res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="source-'+id+'-'+kind+extname(file)+'"','X-Content-Type-Options':'nosniff','Cache-Control':'no-store'});return res.end(bytes);
      }catch{return send({error:'源文件不存在'},404);}
+    }
+    if(url.pathname==='/api/poses')return send(store.poses.list());
+    const poseImage=url.pathname.match(/^\/api\/poses\/(\d+)\/image$/);
+    if(poseImage){
+     const parts=store.poses.image(Number(poseImage[1]))?.match(/^data:(image\/(?:png|jpeg|webp));base64,(.+)$/);
+     if(!parts)return send({error:'图片不存在'},404);
+     res.writeHead(200,{'Content-Type':parts[1],'X-Content-Type-Options':'nosniff','Cache-Control':'private, max-age=86400'});return res.end(Buffer.from(parts[2],'base64'));
     }
     const imageMatch=url.pathname.match(/^\/api\/(trash\/)?images\/(\d+)$/);
     if(imageMatch){
@@ -90,7 +97,7 @@ export function createHandler(store,root,ai=createAI(),batch=null,indexer=null,c
      if(!workflow)return send({error:'工作流不存在'},404);
      res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Content-Disposition':'attachment; filename="comfyui-'+id+'-'+kind+'.json"','X-Content-Type-Options':'nosniff','Cache-Control':'no-store'});return res.end(JSON.stringify(workflow,null,2));
     }
-    if(url.pathname==='/api/export') return send({version:1,prompts:store.prompts({includeWorkflow:true}),fragments:store.search()});
+    if(url.pathname==='/api/export') return send({version:1,prompts:store.prompts({includeWorkflow:true}),fragments:store.search(),poses:store.poses.backup()});
    }
    if(req.method==='POST'||req.method==='PATCH'){
     let size=0;const chunks=[];const limit=['/api/import','/api/batches','/api/prompts'].includes(url.pathname)?32*1024*1024:8_000_000;
@@ -109,6 +116,8 @@ export function createHandler(store,root,ai=createAI(),batch=null,indexer=null,c
      if(!batch)return send({error:'批处理服务未启用'},503);
      const count=store.retryBatch(Number(retry[1]));batch.kick();return send({count},202);
     }
+    if(req.method==='POST'&&url.pathname==='/api/poses'){const r=store.poses.add(input);return send(r,r.duplicate?200:201);}
+    if(req.method==='PATCH'&&pose){const ok=store.poses.update(Number(pose[1]),input);return send({ok},ok?200:404);}
     if(req.method==='POST'&&url.pathname==='/api/import'){const r=store.importBackup(input);indexer?.wake();return send(r,201);}
     if(req.method==='POST'&&url.pathname==='/api/compose/fuse'){
      if(!ai.status().parser||typeof ai.fuse!=='function')return send({error:'未配置 AI 解析服务'},503);
@@ -185,6 +194,7 @@ export function createHandler(store,root,ai=createAI(),batch=null,indexer=null,c
      const ok=store.updateFragment(id,input);if(ok)indexer?.wake();return send({ok},ok?200:404);
     }
    }
+   if(req.method==='DELETE'&&pose)return send({ok:store.poses.remove(Number(pose[1]))});
    if(req.method==='DELETE'&&match?.[1]==='prompts')return send({ok:store.delete(Number(match[2]))});
    return send({error:'接口不存在'},404);
   }

@@ -10,6 +10,7 @@ import {similarPrompts} from './recommend.mjs';
 import {embeddingText,semanticRank} from './search.mjs';
 import {sourceInfo,sourceKind,sources} from './sources.mjs';
 import {civitaiId} from './civitai.mjs';
+import {createPoses} from './poses.mjs';
 export function imageThemes(provider,generation){
  const values=provider==='civitai'?generation.civitai_tags:
   ['zzai','opennana'].includes(provider)?generation.tags:null;
@@ -68,6 +69,7 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
  );
  CREATE INDEX IF NOT EXISTS trash_prompt_text_hash ON trash_prompts(hash);
  CREATE INDEX IF NOT EXISTS trash_prompt_image_hash ON trash_prompts(image_hash);`);
+ const poses=createPoses(db,pg);
  const imageHash=image=>image?createHash('sha256').update(Buffer.from(image.slice(image.indexOf(',')+1),'base64')).digest('hex'):null;
  function openNanaExisting(id){
   return db.prepare("SELECT id,generation FROM prompts WHERE (json_extract(generation,'$.format')='opennana' AND CAST(json_extract(generation,'$.source_id') AS TEXT)=?) OR source IN (?,?) LIMIT 1").get(String(id),'https://opennana.com/awesome-prompt-gallery/prompt-'+id,'https://opennana.com/awesome-prompt-gallery/'+id);
@@ -260,7 +262,7 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
   }catch(e){if(ownTransaction)exec('ROLLBACK');else db.exec('ROLLBACK TO add_prompt; RELEASE add_prompt');throw e;}
  }
  function importBackup(backup){
-  if(backup?.version!==1||!Array.isArray(backup.prompts)||!Array.isArray(backup.fragments)||backup.prompts.length>5000||backup.fragments.length>100000)throw Error('不支持的备份文件格式或超过导入上限');
+  if(backup?.version!==1||!Array.isArray(backup.prompts)||!Array.isArray(backup.fragments)||backup.prompts.length>5000||backup.fragments.length>100000||(backup.poses!==undefined&&(!Array.isArray(backup.poses)||backup.poses.length>5000)))throw Error('不支持的备份文件格式或超过导入上限');
   const promptIds=new Set();
   for(const p of backup.prompts){if(!Number.isInteger(p?.id)||promptIds.has(p.id)||typeof p.original_text!=='string')throw Error('备份中的原始提示词格式无效');promptIds.add(p.id);}
   const groups=new Map();
@@ -285,11 +287,12 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
     const target=db.prepare('SELECT duplicate_of FROM prompts WHERE id=?').get(idMap.get(p.duplicate_of));
     if(!target?.duplicate_of&&!db.prepare('SELECT 1 FROM prompts WHERE duplicate_of=?').get(idMap.get(p.id)))db.prepare('UPDATE prompts SET duplicate_of=? WHERE id=?').run(idMap.get(p.duplicate_of),idMap.get(p.id));
    }
-   exec('COMMIT');return {imported,duplicates,fragments};
+   let addedPoses=0;for(const pose of backup.poses||[])if(!poses.add(pose).duplicate)addedPoses++;
+   exec('COMMIT');return {imported,duplicates,fragments,...(backup.poses?{poses:addedPoses}:{})};
   }catch(e){exec('ROLLBACK');throw e;}
  }
  return {
-  add, parse:parseLocal,
+  poses,add, parse:parseLocal,
   createBatch(items){
    if(!Array.isArray(items)||!items.length||items.length>100)throw Error('每批允许 1–100 条提示词');
    const normalized=items.map(x=>{

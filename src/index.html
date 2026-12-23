@@ -17,7 +17,7 @@
 <aside class="sidebar" id="sidebar" aria-label="导航">
  <a class="brand" href="/"><span class="logo" aria-hidden="true"><i></i><i></i></span>Prompt Atlas</a>
  <nav class="nav" id="nav" aria-label="主导航"></nav>
- <div class="taxonomy-header"><span>片段分类</span><button id="collapseTax" class="quiet small" type="button">全部收起</button></div>
+ <div class="taxonomy-header" id="taxonomyHeader"><span>片段分类</span><button id="collapseTax" class="quiet small" type="button">全部收起</button></div>
  <nav id="categories" aria-label="片段分类"></nav>
  <div class="sidebar-bottom">
   <button id="openMcp" class="quiet" type="button" data-icon="plug">连接 Codex</button>
@@ -38,6 +38,7 @@
    <button id="openCollector" type="button">网站采集</button>
    <button id="openBatch" type="button">批量入库</button>
    <button class="primary" id="add" type="button" data-icon="plus">添加提示词</button>
+   <button class="primary" id="addPose" type="button" data-icon="plus" hidden>上传姿势图</button>
   </div>
  </header>
  <div id="toolbarSentinel"></div>
@@ -50,6 +51,7 @@
     <button id="semanticSearch" class="small" type="button" disabled>混合检索</button>
    </div>
   </div>
+  <div id="poseTabs" class="segments" role="group" aria-label="姿势分类" hidden></div>
   <div class="filter-row" id="filterRow">
    <label><span class="visually-hidden">图片来源</span><select id="sourceFilter"><option value="">全部来源</option></select></label>
    <label id="themeField" hidden><span class="visually-hidden">图片主题</span><select id="themeFilter"><option value="">全部主题</option></select></label>
@@ -208,6 +210,15 @@
   <div class="field">标准分类（可多选）<div id="editTaxonomy" class="edit-taxonomy"></div></div>
  </div>
  <div class="dialog-foot"><p id="editError" class="error" role="alert"></p><button type="button" id="cancelEdit">取消</button><button type="submit" class="primary">保存修改</button></div>
+</form></dialog>
+<dialog id="poseDialog" aria-labelledby="poseDialogTitle"><form id="poseForm">
+ <div class="dialog-head"><div><h2 id="poseDialogTitle">上传姿势图</h2></div><button type="button" class="icon-btn" id="closePose" aria-label="关闭" data-icon="close"></button></div>
+ <div class="dialog-body">
+  <div id="poseDrop" class="drop-zone"><p>把图片拖到这里，或直接粘贴</p><button type="button" id="posePick">选择图片</button><p class="muted">PNG、JPEG、WebP，每张不超过 5 MB</p><input type="file" id="poseFiles" accept="image/png,image/jpeg,image/webp" multiple hidden></div>
+  <div id="poseDrafts"></div>
+  <label class="field">图片来源（可选）<input id="poseSource" maxlength="500" placeholder="网站名称或链接"></label>
+ </div>
+ <div class="dialog-foot"><p id="poseError" class="error" role="alert"></p><button type="button" id="cancelPose">取消</button><button type="submit" id="poseSave" class="primary" disabled>保存</button></div>
 </form></dialog>
 <div id="toast" role="status" popover="manual"></div>
 <script type="module" src="/dialog-backdrop.js"></script>

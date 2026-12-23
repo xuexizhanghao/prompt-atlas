@@ -91,3 +91,16 @@
  .actions .icon-btn,.actions .add{min-height:40px}.actions .icon-btn{width:40px}
  .gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
 }
+
+/* 姿势图谱 */
+.segments{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
+.segments button{min-height:var(--control-sm);border-color:transparent;background:transparent;color:var(--text-2)}
+.segments button:hover{background:var(--hover)}
+.segments button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.pose-card .add{width:100%;margin-top:8px}
+.pose-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.pose-title strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.pose-title .metadata{flex:none}
+.pose-prompt{height:3.1em;color:var(--text-2);font-size:var(--text-sm);line-height:1.55;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.pose-prompt.is-missing{color:var(--muted)}
+.chosen-pose{width:36px;height:48px;flex:none;margin-right:6px;object-fit:cover;border-radius:var(--radius-sm);background:var(--subtle)}

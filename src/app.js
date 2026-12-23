@@ -6,11 +6,13 @@ import {toast,copy,confirmDialog} from './feedback.js';
 import {flyTo,bump,glow,flip,leave,morph} from './motion.js';
 import {initBatch} from './batch-panel.js';
 import {initCollector} from './collector-panel.js';
+import {initPoses,showPoses} from './pose-panel.js';
+import {isPose} from './pose-types.js';
 import {initTheme} from './theme.js';
 import {initLayout,closeDrawer,composerIsDrawer} from './layout.js';
 hydrateIcons();initTheme($('themeToggle'));initLayout();
 const state={generation:{},workflow:null,comfyImage:null,categories:[],category:'',part:'',polarity:'',provider:'',theme:'',addedSort:'newest',galleryModel:'',galleryLora:'',model:'structured',concept:'',view:'library',query:'',items:[],visibleCount:40,total:0,pagePath:'',loadingMore:false,selected:[],parsed:[],parsedText:'',suggestedTitle:'',stats:{},request:0,mode:'keyword',warning:null,ai:{},editId:null};
-const views=[['library','library','知识库','检索和复用描述片段'],['gallery','gallery','图库','已入库的图片、原文与生成参数'],['prompts','prompts','原始提示词','完整原文、来源与效果图'],['favorites','star','我的收藏','收藏的描述片段'],['trash','trash','垃圾箱','已移除的图片和原始提示词']];
+const views=[['library','library','知识库','检索和复用描述片段'],['gallery','gallery','图库','已入库的图片、原文与生成参数'],['poses','pose','姿势图谱','收集姿势参考图，一键加进提示词'],['prompts','prompts','原始提示词','完整原文、来源与效果图'],['favorites','star','我的收藏','收藏的描述片段'],['trash','trash','垃圾箱','已移除的图片和原始提示词']];
 function setView(id){
  closeDrawer();if(state.view===id)return;
  if(viewFromHash()!==id)history.pushState(null,'','#'+id);
@@ -32,11 +34,15 @@ function nav(){
  for(const b of $('nav').querySelectorAll('[data-view]'))b.dataset.view===state.view?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  $('nav').firstChild.style.transform='translateY('+at*38+'px)';
  renderTree();
- const searchable=!['prompts','trash'].includes(state.view),grouped=['prompts','gallery'].includes(state.view);
+ const searchable=!['prompts','trash','poses'].includes(state.view),grouped=['prompts','gallery'].includes(state.view);
  $('heading').textContent=label;$('subtitle').textContent=subtitle;document.title=label+' · Prompt Atlas';
- $('searchbox').hidden=$('partField').hidden=$('polarityField').hidden=!searchable;
+ $('searchbox').hidden=!searchable&&state.view!=='poses';$('partField').hidden=$('polarityField').hidden=!searchable;
  $('openSearchTools').hidden=!['library','favorites'].includes(state.view);
+ const poses=state.view==='poses';
  $('toolbar').hidden=state.view==='trash';
+ $('filterRow').hidden=$('semanticSearch').hidden=$('categories').hidden=$('taxonomyHeader').hidden=poses;
+ $('addPose').hidden=!poses;$('add').hidden=$('openCollector').hidden=$('openBatch').hidden=poses;if(!poses)$('poseTabs').hidden=true;
+ $('query').placeholder=poses?'搜索姿势名称或动作描述':'搜索动作、部位、风格或画面意图';
  $('addedSortField').hidden=!grouped;
  $('galleryModelField').hidden=$('galleryLoraField').hidden=state.view!=='gallery';
  $('themeField').hidden=!grouped||Boolean(state.provider&&!['civitai','zzai','opennana'].includes(state.provider));
@@ -54,9 +60,9 @@ function resetFilters(){
 }
 $('clearFilters').onclick=resetFilters;
 function empty(title,desc,action){return el('div',{class:'empty'},el('h2',{},title),el('p',{},desc),action?el('div',{class:'empty-actions'},action):null);}
-const isSelected=id=>state.selected.some(x=>x.id===id);
+const isSelected=id=>state.selected.some(x=>String(x.id)===String(id));
 function paintAdd(b){
- const on=isSelected(Number(b.dataset.fragmentId));
+ const on=isSelected(b.dataset.fragmentId);
  if(b.getAttribute('aria-pressed')===String(on))return;
  b.setAttribute('aria-pressed',String(on));b.replaceChildren(icon(on?'check':'plus'),on?'已添加':'添加');
 }
@@ -73,8 +79,11 @@ function withUndo(message,change){
 function removeSelected(id){withUndo('已移出工作台',()=>{state.selected=state.selected.filter(f=>f.id!==id);renderComposer(true);});}
 function choose(f,source){
  if(isSelected(f.id))return removeSelected(f.id);
- state.selected.push(f);renderComposer(true);syncSelected();
- const target=composerIsDrawer()?$('openComposer'):$('selected').lastElementChild;
+ // 一次只用一个姿势图，选新的就替换旧的
+ const old=isPose(f)?state.selected.findIndex(isPose):-1;
+ if(old>=0)withUndo('已替换原来的姿势',()=>{state.selected[old]=f;renderComposer(true);});
+ else{state.selected.push(f);renderComposer(true);syncSelected();}
+ const target=composerIsDrawer()?$('openComposer'):$('selected').children[old>=0?old:state.selected.length-1];
  target.scrollIntoView?.({block:'nearest'});flyTo(source,target,f.name||f.text);
  bump(composerIsDrawer()?$('fabCount'):$('selectedCount'));
 }
@@ -90,7 +99,7 @@ function chosenRow(f,i){
  const group=state.model==='structured'&&f.polarity!=='negative'&&!parseSections(f.text).length?el('label',{class:'output-group'},el('span',{},'输出到'),el('input',{list:'outputSections',value:sectionFor(f),onchange:e=>{const v=e.target.value.trim();if(v&&!validSection(v)){toast('段落标题不能含方括号或换行');renderComposer(false);return;}f.output_section=v;renderComposer(true);}})):null;
  const up=iconBtn('up','上移',()=>move(i,-1),'small'),down=iconBtn('down','下移',()=>move(i,1),'small');
  up.disabled=i===0;down.disabled=i===state.selected.length-1;
- return el('div',{class:'chosen','data-key':String(f.id)},el('div',{class:'chosen-body'},el('span',{class:'text',title:f.text},f.polarity==='negative'?el('span',{class:'neg'},'负向 · '):null,f.text),group),up,down,iconBtn('close','移除',()=>removeSelected(f.id),'small'));
+ return el('div',{class:'chosen','data-key':String(f.id)},isPose(f)&&f.image?el('img',{class:'chosen-pose',src:f.image,alt:''}):null,el('div',{class:'chosen-body'},el('span',{class:'text',title:f.text},f.polarity==='negative'?el('span',{class:'neg'},'负向 · '):null,f.text),group),up,down,iconBtn('close','移除',()=>removeSelected(f.id),'small'));
 }
 function renderComposer(updateText=false){
  $('selectedCount').textContent=$('fabCount').textContent=String(state.selected.length);
@@ -108,7 +117,7 @@ function paintOutput(){
  const positive=Boolean($('combined').value.trim()),negative=Boolean($('negativeCombined').value.trim());
  $('clear').disabled=!state.selected.length&&!$('combined').value&&!$('negativeCombined').value;
  $('copyAll').disabled=!positive;$('copyNegative').disabled=!negative;$('copyBoth').disabled=$('exportPrompt').disabled=!positive&&!negative;$('rebuildOutput').disabled=!state.selected.length;
- try{localStorage.setItem('atlas-composer',JSON.stringify({items:state.selected.map(({id,prompt_id,text,category,category_label,polarity,taxonomy_paths,taxonomy_origin,output_section})=>({id,prompt_id,text,category,category_label,polarity,taxonomy_paths,taxonomy_origin,output_section})),text:$('combined').value,negative:$('negativeCombined').value,model:state.model}));}catch{}
+ try{localStorage.setItem('atlas-composer',JSON.stringify({items:state.selected.map(({id,prompt_id,text,category,category_label,polarity,taxonomy_paths,taxonomy_origin,output_section,image})=>({...(String(id).startsWith('pose-')?{image}:{}),id,prompt_id,text,category,category_label,polarity,taxonomy_paths,taxonomy_origin,output_section})),text:$('combined').value,negative:$('negativeCombined').value,model:state.model}));}catch{}
 }
 function move(i,d){const j=i+d;if(j<0||j>=state.selected.length)return;[state.selected[i],state.selected[j]]=[state.selected[j],state.selected[i]];renderComposer(true);}
 const expanded=new Set(),showAll=new Set(),SUB_LIMIT=8;
@@ -290,7 +299,7 @@ function updateLoadMoreButton(){
 const autoLoad=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))loadMore();},{rootMargin:'500px'});
 function loadMoreButton(){const b=el('button',{id:'loadMoreResults',type:'button',class:'wide',onclick:loadMore},loadMoreLabel());autoLoad.disconnect();if(state.items.length)autoLoad.observe(b);return b;}
 function skeleton(){
- const grid=state.view==='gallery';$('results').classList.toggle('gallery-grid',grid);
+ const grid=['gallery','poses'].includes(state.view);$('results').classList.toggle('gallery-grid',grid);
  $('results').replaceChildren(...Array.from({length:grid?8:6},(_,i)=>grid?el('div',{class:'bone photo'}):el('div',{class:'skeleton'},el('div',{class:'bones'},el('span',{class:'bone',style:'width:'+(18+i%3*7)+'%'}),el('span',{class:'bone',style:'width:'+(88-i%4*11)+'%'}),el('span',{class:'bone',style:'width:34%'})))));
 }
 function renderResults(append=false){
@@ -339,6 +348,12 @@ async function refresh(useHybrid=false,resultsOnly=false){
  const keep=shownView===state.view&&$('results').querySelector('article');
  $('results').setAttribute('aria-busy','true');
  if(keep)$('results').classList.add('is-loading');else{$('status').textContent='正在加载…';skeleton();}
+ if(state.view==='poses'){
+  try{await showPoses(state.query,()=>request===state.request);if(request===state.request)shownView='poses';}
+  catch(e){if(request===state.request){$('results').classList.remove('gallery-grid','is-loading');$('results').replaceChildren(empty('无法加载姿势',e.message,btn('重试',()=>refresh())));}}
+  finally{if(request===state.request)$('results').removeAttribute('aria-busy');}
+  return;
+ }
  try{
   const filters={q:state.query,category:state.category,concept:state.concept,favorite:state.view==='favorites',part:state.part,polarity:state.polarity,provider:state.provider};
   const params=new URLSearchParams({...filters,sort:state.addedSort,theme:['prompts','gallery'].includes(state.view)?state.theme:'',favorite:filters.favorite?'1':'0'});
@@ -492,6 +507,10 @@ $('comfyFile').onchange=async()=>{
  }catch(e){$('formError').textContent=e.message;}finally{b.disabled=false;}
 };
 initBatch(refresh);
+initPoses({addButton,empty,isActive:()=>state.view==='poses',clearQuery:()=>{state.query=$('query').value='';refresh();},updated:f=>{
+ const i=state.selected.findIndex(x=>x.id===f.id);if(i<0)return;
+ state.selected[i]={...f,output_section:state.selected[i].output_section};renderComposer(true);
+}});
 let similarTarget=null,similarRequest=0;
 function openSimilar(p=null){
  similarTarget=p;
