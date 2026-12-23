@@ -35,8 +35,11 @@ export function createHandler(store,root,ai=createAI(),batch=null,indexer=null,c
     const modelDetail=url.pathname.match(/^\/api\/civitai\/models\/(\d+)$/);
     if(modelDetail||['/api/civitai/models','/api/civitai/model-filters'].includes(url.pathname)){
      try{
-      if(modelDetail)return send(await catalog.detail(Number(modelDetail[1])));
-      return send(await (url.pathname==='/api/civitai/model-filters'?catalog.enums():catalog.list(url.searchParams)));
+      const withNote=({sourceHash,...model})=>({...model,note:store.modelNotes.get(model.id,sourceHash)});
+      if(modelDetail)return send(withNote(await catalog.detail(Number(modelDetail[1]))));
+      if(url.pathname==='/api/civitai/model-filters')return send(await catalog.enums());
+      const page=await catalog.list(url.searchParams);
+      return send({...page,items:page.items.map(withNote)});
      }catch(error){return send({error:error.message},error.status||400);}
     }
     if(url.pathname==='/api/collections')return collector?send(collector.list()):send({error:'采集服务未启用'},503);
@@ -106,6 +109,18 @@ export function createHandler(store,root,ai=createAI(),batch=null,indexer=null,c
     if(req.method==='POST'&&['/api/civitai/collection','/api/collection'].includes(url.pathname)){if(!collector)return send({error:'采集服务未启用'},503);try{return send(collector.start(input),202);}catch(e){return send({error:e.message},e.status||400);}}
     if(req.method==='POST'&&['/api/civitai/collection/cancel','/api/collection/cancel'].includes(url.pathname)){if(!collector)return send({error:'采集服务未启用'},503);try{collector.cancel(typeof input.id==='string'?input.id:undefined);return send(input.id?collector.list():collector.status());}catch(e){return send({error:e.message},e.status||400);}}
     if(req.method==='POST'&&url.pathname==='/api/civitai/inspect')return send(await civitai(input.url,input.includeImage===true));
+    if(req.method==='POST'&&url.pathname==='/api/civitai/explain'){
+     const ids=input.ids;
+     if(!Array.isArray(ids)||!ids.length||ids.length>4||ids.some(id=>!Number.isSafeInteger(id)||id<1))return send({error:'每次可整理 1–4 个模型'},400);
+     if(!ai.status().parser||typeof ai.describeModels!=='function')return send({error:'未配置 AI 解析服务'},503);
+     try{
+      const sources=await Promise.all([...new Set(ids)].map(id=>catalog.source(id))),notes={};
+      for(const s of sources)notes[s.id]=store.modelNotes.get(s.id,s.hash);
+      const missing=sources.filter(s=>!notes[s.id]);
+      if(missing.length)(await ai.describeModels(missing)).forEach((note,i)=>{const s=missing[i];store.modelNotes.save(s.id,s.hash,note);notes[s.id]=note;});
+      return send({notes});
+     }catch(error){return send({error:error.status?error.message:'AI 整理失败，请稍后重试'},error.status||502);}
+    }
     if(req.method==='POST'&&url.pathname==='/api/comfy/inspect')return send(inspectComfy(input));
     if(req.method==='POST'&&url.pathname==='/api/batches'){
      if(!batch)return send({error:'批处理服务未启用'},503);

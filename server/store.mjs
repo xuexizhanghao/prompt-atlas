@@ -11,6 +11,7 @@ import {embeddingText,semanticRank} from './search.mjs';
 import {sourceInfo,sourceKind,sources} from './sources.mjs';
 import {civitaiId} from './civitai.mjs';
 import {createPoses} from './poses.mjs';
+import {createModelNotes} from './model-notes.mjs';
 import {normalizeTags} from '../src/tag-words.js';
 import {conceptLabels,conceptWords,subConcepts} from '../src/sub-concepts.js';
 export function imageThemes(provider,generation){
@@ -228,6 +229,7 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
    exec('COMMIT');return report;
   }catch(e){exec('ROLLBACK');throw e;}
  }
+ const modelNotes=createModelNotes(db);
  // 只执行一次的整理任务记录在这里，重复启动不会再次整理
  db.exec('CREATE TABLE IF NOT EXISTS maintenance(name TEXT PRIMARY KEY,done_at TEXT NOT NULL,report TEXT NOT NULL)');
  const maintenance={
@@ -328,7 +330,7 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
   }catch(e){exec('ROLLBACK');throw e;}
  }
  return {
-  poses,maintenance,looseFragments,saveAIPaths,add, parse:parseLocal,
+  poses,modelNotes,maintenance,looseFragments,saveAIPaths,add, parse:parseLocal,
   createBatch(items){
    if(!Array.isArray(items)||!items.length||items.length>100)throw Error('每批允许 1–100 条提示词');
    const normalized=items.map(x=>{

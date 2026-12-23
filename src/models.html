@@ -26,7 +26,11 @@
   <label class="field">排序<select name="sort"><option value="Most Downloaded">下载量最高</option><option value="Most Collected">收藏最多</option><option value="Highest Rated">评分最高</option><option value="Newest">最新发布</option></select></label>
   <div class="model-filter-actions"><button class="primary" type="submit">筛选</button><button type="reset" class="quiet">清空</button></div>
 </form>
-<p id="catalogStatus" class="status-row muted" role="status"></p>
+<div class="model-status">
+  <p id="catalogStatus" class="muted" role="status"></p>
+  <label id="autoExplain" class="model-auto" hidden><input type="checkbox" id="autoExplainInput">自动整理中文说明</label>
+  <p id="explainHint" class="muted" hidden>未配置 AI，用途按名称和标签推断</p>
+</div>
 <section id="modelList" class="online-model-grid" aria-label="模型列表"></section>
 <button id="moreModels" type="button" hidden>加载更多</button>
 </main>
@@ -34,6 +38,7 @@
   <div class="dialog-head"><h2 id="modelTitle">模型详情</h2><form method="dialog"><button class="icon-btn" aria-label="关闭" data-icon="close"></button></form></div>
   <div id="versionPanel" class="dialog-body"></div>
 </dialog>
+<div id="toast" role="status" popover="manual"></div>
 <script type="module" src="/dialog-backdrop.js"></script>
 <script type="module" src="/models.js"></script>
 </body>

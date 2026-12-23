@@ -1,4 +1,5 @@
 import {limitedBody} from './civitai.mjs';
+import {guideSource,plainText,ruleGuide} from './lora-guide.mjs';
 
 const origin='https://civitai.com';
 const periods=new Set(['AllTime','Year','Month','Week','Day']);
@@ -21,6 +22,7 @@ function exampleURL(image){
 function versionInfo(version){
  return {id:version.id,name:text(version.name),baseModel:text(version.baseModel),publishedAt:text(version.publishedAt,60),
   trainedWords:array(version.trainedWords).filter(word=>typeof word==='string').slice(0,40).map(word=>text(word,150)),
+  note:plainText(version.description,3000),
   images:array(version.images).map(exampleURL).filter(Boolean).slice(0,24)};
 }
 function modelInfo(model,detail=false){
@@ -30,11 +32,20 @@ function modelInfo(model,detail=false){
   downloads:Number.isSafeInteger(model.stats?.downloadCount)?model.stats.downloadCount:0,
   tags:array(model.tags).filter(tag=>typeof tag==='string').slice(0,40).map(tag=>text(tag,100)),
   baseModels:[...new Set(versions.map(version=>text(version.baseModel)).filter(Boolean))],
+  guide:ruleGuide(model),triggers:array(versions[0]?.trainedWords).some(word=>typeof word==='string'&&word.trim()),
   versionCount:versions.length,cover:cover?array(cover.images).map(exampleURL).find(Boolean):null,
-  ...(detail?{versions:versions.map(versionInfo)}:{})};
+  ...(detail?{description:plainText(model.description),versions:versions.map(versionInfo)}:{})};
 }
 export function createCivitaiCatalog(fetcher=fetch){
  let enumsCache;
+ // 最近看过的公开说明，生成中文说明时不必再请求一次 Civitai
+ const sources=new Map();
+ function remember(model){
+  const source=guideSource(model);
+  sources.delete(model.id);sources.set(model.id,source);
+  if(sources.size>600)sources.delete(sources.keys().next().value);
+  return source;
+ }
  async function get(path,params){
   const url=new URL('/api/v1/'+path,origin);
   if(params)url.search=params;
@@ -70,13 +81,17 @@ export function createCivitaiCatalog(fetcher=fetch){
    params.set('period',period);params.set('sort',sort);
    const result=await get('models',params);
    if(!Array.isArray(result.items))throw Object.assign(Error('Civitai 未返回模型列表'),{status:502});
-   return {items:result.items.filter(item=>positiveId(item?.id)).map(item=>modelInfo(item)),nextCursor:text(result.metadata?.nextCursor,2000)||null};
+   return {items:result.items.filter(item=>positiveId(item?.id)).map(item=>({...modelInfo(item),sourceHash:remember(item).hash})),nextCursor:text(result.metadata?.nextCursor,2000)||null};
   },
   async detail(id){
    if(!positiveId(id))throw Error('无效的模型 ID');
    const result=await get('models/'+id);
    if(result?.id!==id)throw Object.assign(Error('Civitai 未返回该模型'),{status:502});
-   return modelInfo(result,true);
+   return {...modelInfo(result,true),sourceHash:remember(result).hash};
+  },
+  async source(id){
+   if(!sources.has(id))await this.detail(id);
+   return sources.get(id);
   }
  };
 }

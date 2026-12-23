@@ -1,5 +1,7 @@
 import {hydrateIcons} from './icons.js';
 import {initTheme} from './theme.js';
+import {cardGuide,detailGuide,createExplainer} from './model-guide.js';
+import {copy} from './feedback.js';
 hydrateIcons();initTheme(document.getElementById('themeToggle'));
 const form=document.getElementById('modelFilters');
 const list=document.getElementById('modelList');
@@ -11,6 +13,7 @@ const versionsPanel=document.getElementById('versionPanel');
 const formatNumber=new Intl.NumberFormat('zh-CN');
 let current,detailRequest;
 const seen=new Set();
+const explainer=createExplainer();
 
 function element(tag,attributes={},...children){
  const node=document.createElement(tag);
@@ -41,6 +44,7 @@ function card(model){
  return element('article',{class:'online-model-card'},preview,
   element('div',{class:'online-card-body'},
    element('h2',{},button(label,()=>showModel(model))),
+   cardGuide(model,explainer),
    element('p',{class:'metadata'},[model.type,model.creator].filter(Boolean).join(' · ')),
    model.baseModels.length?element('p',{class:'metadata'},model.baseModels.join(' · ')):null,
    element('p',{class:'metadata'},formatNumber.format(model.downloads)+' 次下载 · '+model.versionCount+' 个版本')));
@@ -62,6 +66,7 @@ async function load(page){
    seen.add(model.id);
    return true;
   });
+  explainer.queue(fresh);
   list.append(...fresh.map((model,i)=>{const node=card(model);node.classList.add('enter');node.style.setProperty('--i',Math.min(i,12));return node;}));
   page.cursor=data.nextCursor===page.cursor?null:data.nextCursor;
   more.hidden=!page.cursor;
@@ -84,6 +89,7 @@ function search(){
  current={params,cursor:null,loading:false,controller:new AbortController()};
  list.replaceChildren(...Array.from({length:8},()=>element('div',{class:'bone model-bone'})));
  seen.clear();
+ explainer.clear();
  more.hidden=true;
  void load(current);
 }
@@ -91,7 +97,9 @@ function versionSection(model,version,opened){
  const section=element('details',{class:'online-version'},
   element('summary',{},[version.name||'版本 #'+version.id,version.baseModel].filter(Boolean).join(' · ')),
   element('p',{class:'metadata'},version.publishedAt?'发布日期 '+version.publishedAt.slice(0,10):''),
-  version.trainedWords.length?element('p',{},'触发词 '+version.trainedWords.join('、')):null,
+  version.trainedWords.length?element('div',{class:'online-triggers'},element('span',{class:'metadata'},'触发词，点按复制'),
+   ...version.trainedWords.map(word=>button(word,()=>copy(word),{class:'tag'}))):null,
+  version.note?element('p',{class:'online-author-text'},version.note):null,
   element('a',{class:'online-original-link',href:'https://civitai.com/models/'+model.id+'?modelVersionId='+version.id,target:'_blank',rel:'noopener noreferrer'},'查看 Civitai 版本'));
  function appendImages(){
   section.removeEventListener('toggle',onToggle);
@@ -119,10 +127,11 @@ async function showModel(model){
   const result=await api('models/'+model.id,controller.signal);
   if(detailRequest!==controller||!dialog.open)return;
   versionsPanel.replaceChildren(
+   detailGuide(result,explainer),
    element('a',{class:'online-original-link',href:'https://civitai.com/models/'+model.id,target:'_blank',rel:'noopener noreferrer'},'在 Civitai 查看模型'),
-   result.tags.length?element('p',{class:'metadata'},result.tags.join(' · ')):null,
+   ...(result.tags.length?[element('p',{class:'metadata'},result.tags.join(' · '))]:[]),
    ...result.versions.map((version,i)=>versionSection(result,version,i===0)),
-   !result.versions.length?element('p',{class:'muted'},'这个模型没有可查看的公开版本'):null
+   ...(!result.versions.length?[element('p',{class:'muted'},'这个模型没有可查看的公开版本')]:[])
   );
  }catch(error){
   if(!controller.signal.aborted)versionsPanel.replaceChildren(element('p',{role:'alert'},error.message),button('重试',()=>showModel(model)));
