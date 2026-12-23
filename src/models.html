@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Civitai 在线模型 · Prompt Atlas</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/models.css">
+</head>
+<body>
+<main class="model-browser">
+<header class="model-header">
+  <div><a href="/" class="model-back">← 返回 Prompt Atlas</a><h1>Civitai 在线模型</h1></div>
+</header>
+<form id="modelFilters" class="model-filters">
+  <label>模型类型<select name="types" id="modelTypes"><option value="">全部类型</option><option value="LORA">LoRA</option><option value="Checkpoint">Checkpoint</option></select></label>
+  <label>基础模型<input name="baseModels" list="baseModels" maxlength="120" placeholder="全部基础模型"><datalist id="baseModels"></datalist></label>
+  <label>标签<input name="tag" maxlength="100" placeholder="例如 portrait"></label>
+  <label>时间范围<select name="period"><option value="AllTime">全时期</option><option value="Year">年</option><option value="Month">月</option><option value="Week">周</option><option value="Day">日</option></select></label>
+  <label>排序<select name="sort"><option value="Most Downloaded">下载量最高</option><option value="Most Collected">收藏最多</option><option value="Highest Rated">评分最高</option><option value="Newest">最新发布</option></select></label>
+  <div class="model-filter-actions"><button class="primary" type="submit">筛选</button><button type="reset">清空</button></div>
+</form>
+<p id="catalogStatus" role="status"></p>
+<section id="modelList" class="online-model-grid" aria-label="模型列表"></section>
+<button id="moreModels" class="secondary" type="button" hidden>加载更多</button>
+</main>
+<dialog id="modelDialog" class="online-model-dialog" aria-labelledby="modelTitle">
+  <header><h2 id="modelTitle">模型详情</h2><form method="dialog"><button aria-label="关闭">关闭</button></form></header>
+  <div id="versionPanel"></div>
+</dialog>
+<script type="module" src="/dialog-backdrop.js"></script>
+<script type="module" src="/models.js"></script>
+</body>
+</html>

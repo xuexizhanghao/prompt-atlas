@@ -1,0 +1,50 @@
+name: prompt-atlas
+services:
+  app:
+    build:
+      context: .
+      target: runtime
+      args:
+        NODE_IMAGE: "${ATLAS_NODE_IMAGE:-node:24-bookworm-slim}"
+        APT_MIRROR: "${ATLAS_APT_MIRROR:-}"
+    image: prompt-atlas:local
+    init: true
+    user: "${ATLAS_UID:-501}:${ATLAS_GID:-20}"
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8765"
+      ATLAS_DB: /app/data/atlas.sqlite
+      NODE_USE_ENV_PROXY: "1"
+      HTTP_PROXY: "${ATLAS_HTTP_PROXY:-}"
+      HTTPS_PROXY: "${ATLAS_HTTPS_PROXY:-}"
+      NO_PROXY: "${ATLAS_NO_PROXY:-localhost,127.0.0.1}"
+      ATLAS_MCP_ENABLED: "${ATLAS_MCP_ENABLED:-1}"
+      ATLAS_MCP_TOKEN: "${ATLAS_MCP_TOKEN:-}"
+      ATLAS_AUTO_INDEX: "${ATLAS_AUTO_INDEX:-1}"
+      ATLAS_AI_ENABLED: "${ATLAS_AI_ENABLED:-0}"
+      ATLAS_AI_BASE_URL: "${ATLAS_AI_BASE_URL:-}"
+      ATLAS_AI_API_KEY: "${ATLAS_AI_API_KEY:-}"
+      ATLAS_AI_MODEL: "${ATLAS_AI_MODEL:-}"
+      ATLAS_EMBED_BASE_URL: "${ATLAS_EMBED_BASE_URL:-}"
+      ATLAS_EMBED_API_KEY: "${ATLAS_EMBED_API_KEY:-}"
+      ATLAS_EMBED_MODEL: "${ATLAS_EMBED_MODEL:-}"
+      ATLAS_EMBED_BATCH_SIZE: "${ATLAS_EMBED_BATCH_SIZE:-20}"
+      ATLAS_AI_TIMEOUT_MS: "${ATLAS_AI_TIMEOUT_MS:-30000}"
+    ports:
+      - "127.0.0.1:${ATLAS_PORT:-8765}:8765"
+    volumes:
+      - ./data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8765/api/stats').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

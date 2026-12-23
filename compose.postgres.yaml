@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: postgres:18-bookworm
+    environment:
+      POSTGRES_DB: atlas
+      POSTGRES_USER: atlas
+      POSTGRES_PASSWORD: "${ATLAS_PG_PASSWORD:?Set ATLAS_PG_PASSWORD in .env.postgres}"
+    volumes:
+      - atlas-postgres:/var/lib/postgresql
+    shm_size: 128mb
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atlas -d atlas"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  app:
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ATLAS_POSTGRES_URL: "postgresql://atlas:${ATLAS_PG_PASSWORD:?Set ATLAS_PG_PASSWORD in .env.postgres}@postgres:5432/atlas"
+volumes:
+  atlas-postgres:
+    name: prompt-atlas-postgres

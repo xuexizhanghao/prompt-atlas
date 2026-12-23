@@ -1,0 +1,12 @@
+# Docker Desktop for Windows (Linux containers).
+# SQLite on a Windows bind mount (NTFS via WSL2/9p) is ~140x slower (IO + locking),
+# so the database lives in a Docker named volume on the Linux filesystem instead.
+# start-windows.cmd seeds it once from ./data; backup-windows.cmd exports it back out.
+services:
+  app:
+    user: "1000:1000"
+    volumes:
+      - atlas-data:/app/data
+volumes:
+  atlas-data:
+    name: prompt-atlas-data

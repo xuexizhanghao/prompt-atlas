@@ -1,0 +1,9 @@
+# Local development: reuse the existing prompt-atlas:local image.
+# Start with: docker compose -f compose.yaml -f compose.local.yaml up -d --no-build --pull never --wait
+services:
+  app:
+    volumes:
+      - ./server:/app/server:ro
+      - ./src:/app/src:ro
+      - ./scripts:/app/scripts:ro
+      - ./package.json:/app/package.json:ro

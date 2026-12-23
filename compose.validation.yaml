@@ -1,0 +1,33 @@
+# Separate test instance; no cloud API credentials and no production db mount.
+name: prompt-atlas-validation
+services:
+  validation:
+    image: prompt-atlas:local
+    init: true
+    user: "${ATLAS_UID:-501}:${ATLAS_GID:-20}"
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8765"
+      ATLAS_DB: /app/data/atlas.sqlite
+      ATLAS_AI_ENABLED: "0"
+      ATLAS_AUTO_INDEX: "0"
+      ATLAS_MCP_ENABLED: "0"
+    ports:
+      - "127.0.0.1:8766:8765"
+    volumes:
+      - ./server:/app/server:ro
+      - ./src:/app/src:ro
+      - ./package.json:/app/package.json:ro
+      - ./data/civitai-validation/${ATLAS_VALIDATION_SET:-demo}:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8765/api/stats').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
