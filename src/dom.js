@@ -14,3 +14,4 @@ export async function api(path,method='GET',data){
 }
 // 替换子节点并忽略空项；原生 replaceChildren 会把 null 显示成文字
 export const fill=(node,...children)=>node.replaceChildren(...children.flat(Infinity).filter(c=>c!=null));
+export async function fileData(file){if(!file)return null;if(file.size>5*1024*1024)throw Error('图片不能超过 5 MB');return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('图片读取失败'));reader.readAsDataURL(file);});}

@@ -1,5 +1,5 @@
 import {openPostgres} from './postgres.mjs';
-import {taxonomy, classifyFragment, technicalEntries, matchesPath, isTaxFilter, conceptOf, validPath, workflowResources} from '../src/taxonomy.js';
+import {taxonomy, classifyFragment, technicalEntries, matchesPath, isTaxFilter, groups, isGroupFilter, groupMajors, groupOf, groupEntries, conceptOf, validPath, workflowResources} from '../src/taxonomy.js';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
 import {categories,score,matchesDirection} from './parser.mjs';
@@ -148,6 +148,10 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
   if(favorite)conditions.push('f.favorite=1');
   if(category==='tax:unclassified'){
    conditions.push('f.taxonomy_keys=?');args.push('\n\n');
+  }else if(isGroupFilter(category)){
+   const majors=groupMajors(category);
+   conditions.push(majors.length?'('+majors.map(()=>'instr(f.taxonomy_keys,?)>0 OR instr(f.taxonomy_keys,?)>0').join(' OR ')+')':'1=0');
+   args.push(...majors.flatMap(major=>['\n'+major+'\n','\n'+major+' / ']));
   }else if(isTaxFilter(category)){
    const key=category.slice(4);
    conditions.push('(instr(f.taxonomy_keys,?)>0 OR instr(f.taxonomy_keys,?)>0)');
@@ -326,7 +330,21 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
    const {where,args}=fragmentWhere(filters);
    const matches=q||part?this.search(filters):db.prepare('SELECT DISTINCT f.prompt_id FROM fragments f'+where).all(...args);
    const ids=new Set(matches.map(row=>row.prompt_id));
-   return rows.filter(p=>ids.has(p.id)||(!concept&&!part&&!polarity&&(!q||[p.title,p.original_text,p.source].join(' ').toLowerCase().includes(q.toLowerCase()))&&(!category||(isTaxFilter(category)&&matchesPath(technicalEntries(p).map(e=>e.key),category.slice(4))))));
+   return rows.filter(p=>ids.has(p.id)||(!concept&&!part&&!polarity&&(!q||[p.title,p.original_text,p.source].join(' ').toLowerCase().includes(q.toLowerCase()))&&(!category||(isTaxFilter(category)&&matchesPath(technicalEntries(p).map(e=>e.key),category.slice(4)))||(isGroupFilter(category)&&groupEntries(p).some(e=>'group:'+groupOf(e.key)===category)))));
+  },
+  // 侧栏用：9 个大类去重计数，只返回有内容的小类，按数量排序
+  taxonomyGroups({gallery=false,grouped=false,provider='',favorite=false}={}){
+   const byPrompt=gallery||grouped,members=new Map(groups.map(([label])=>[label,new Set()]));
+   const from=' FROM fragments f'+(gallery?' JOIN prompts p ON p.id=f.prompt_id':''),only=gallery?['p.image IS NOT NULL']:[];
+   const {where,args}=fragmentWhere({provider,favorite},only);
+   for(const row of db.prepare('SELECT f.id,f.prompt_id,f.taxonomy_keys'+from+where).iterate(...args))
+    for(const key of (row.taxonomy_keys||'').split('\n'))members.get(groupOf(key))?.add(byPrompt?row.prompt_id:row.id);
+   if(byPrompt)for(const p of this.gallery({provider},gallery))for(const e of groupEntries(p))members.get(groupOf(e.key)).add(p.id);
+   const loose=fragmentWhere({provider,favorite,category:'tax:unclassified'},only);
+   const unclassified=db.prepare('SELECT count(DISTINCT '+(byPrompt?'f.prompt_id':'f.id')+') AS n'+from+loose.where).get(...loose.args).n;
+   const majors=new Map(this.taxonomyStats({gallery,grouped,provider,favorite}).map(m=>[m.label,m.children]));
+   return {unclassified,groups:groups.map(([label,names])=>({label,key:'group:'+label,count:members.get(label).size,
+    children:names.flatMap(name=>majors.get(name)).filter(s=>s.count>0&&!['正向提示词','提示词分段'].includes(s.label)).sort((a,b)=>b.count-a.count)}))};
   },
   taxonomyStats({gallery=false,grouped=false,provider='',favorite=false}={}){
    const {where,args}=fragmentWhere({provider,favorite},["length(f.taxonomy_keys)>2",...(gallery?['p.image IS NOT NULL']:[])]);

@@ -333,6 +333,31 @@ export const validPath=k=>taxonomy.some(([g,ss])=>g===k||ss.some(s=>pathKey(g,s)
 export const isTaxFilter=k=>k.startsWith('tax:');
 export const matchesPath=(paths,key)=>!key||paths.some(p=>p===key||p.startsWith(key+' / '));
 const legacy={subject:'主体与关系',face:'面部特征',body:'身体与局部部位',hair:'发型与头发',skin:'妆容与皮肤',makeup:'妆容与皮肤',expression:'表情与视线',pose:'姿势与动作',clothing:'服装与配饰',scene:'场景与环境',lighting:'光线与阴影',composition:'构图与空间',color:'色彩与影调',style:'艺术风格与质感',mood:'氛围与叙事',quality:'艺术风格与质感',constraint:'提示词控制'};
+// 界面用的 9 个大类，由 22 个标准大类合并而来；数据库仍保存标准分类路径。
+// 生成参数、模型资源、工作流溯源不描述画面，只在图片详情中展示。
+export const groups=[
+ ['人物',['主体与关系','人物整体特征','身体与局部部位']],
+ ['面部与妆发',['面部特征','发型与头发','妆容与皮肤','表情与视线']],
+ ['动作',['姿势与动作']],
+ ['服装',['服装与配饰']],
+ ['场景与物体',['场景与环境','非人物主体']],
+ ['构图与镜头',['构图与空间','摄影与镜头']],
+ ['光影与色彩',['光线与阴影','色彩与影调']],
+ ['风格与氛围',['艺术风格与质感','氛围与叙事','文字与平面设计']],
+ ['负向与约束',['提示词控制']]
+];
+export const isGroupFilter=k=>k.startsWith('group:');
+export const groupMajors=key=>groups.find(([label])=>label===key.replace(/^group:/,''))?.[1]||[];
+export const groupOf=path=>groups.find(([,majors])=>majors.includes(String(path).split(' / ')[0]))?.[0]||'';
+export const categoryMajor=category=>legacy[category]||'';
+// 每条提示词都有的字段，计入大类会让数量失去意义
+const everyPrompt=new Set(['提示词控制 / 正向提示词','提示词控制 / 提示词分段']);
+export const groupEntries=p=>technicalEntries(p).filter(e=>groupOf(e.key)&&!everyPrompt.has(e.key));
+// 片段标签与侧栏一致：优先取解析分类所在大类，否则取第一个标准分类
+export function groupLabel(f){
+ const found=[...new Set((f.taxonomy_paths||[]).map(groupOf).filter(Boolean))],preferred=groupOf(categoryMajor(f.category));
+ return found.includes(preferred)?preferred:found[0]||'待归类';
+}
 const aliases={
  主体类型:'person|woman|man|人物|subject',主体数量:'solo|single person|two people|单人|双人',主体朝向:'facing|朝向|侧身',主体交互:'互动|interacting',遮挡关系:'overlap|occlud|遮挡',年龄段:'years old|adult|young|成年|岁',人物形象:'角色|character|woman|man',整体体型:'slim|slender|muscular|体型|纤细',身体比例:'proportion|heads tall|身体比例',外观气质:'elegant|优雅|气质',人像范围:'portrait|人像',
  脸型:'oval face|round face|脸型|鹅蛋脸',眉毛:'eyebrow|眉',眼睛:'eyes?|眼睛|眼型|虹膜',眼睑:'eyelid|眼睑',睫毛:'lashes|eyelash|睫毛',鼻部:'nose|鼻',嘴唇:'lips?|嘴唇|唇形',牙齿:'teeth|牙齿',脸颊:'cheek|脸颊',下巴与下颌:'chin|jawline|下巴|下颌',面部比例:'facial proportions|五官比例',

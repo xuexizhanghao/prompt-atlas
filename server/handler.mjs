@@ -63,7 +63,7 @@ export function createHandler(store,root,ai=createAI(),batch=null,indexer=null,c
     if(url.pathname==='/api/categories') return send(categories.map(({id,label})=>({id,label})));
     if(url.pathname==='/api/batches')return send(store.batches());
     if(url.pathname==='/api/stats') return send(store.stats());
-    if(url.pathname==='/api/taxonomy')return send(store.taxonomyStats({gallery:url.searchParams.get('gallery')==='1',grouped:url.searchParams.get('grouped')==='1',provider:url.searchParams.get('provider')||'',favorite:url.searchParams.get('favorite')==='1'}));
+    if(url.pathname==='/api/taxonomy')return send(store[url.searchParams.get('view')==='groups'?'taxonomyGroups':'taxonomyStats']({gallery:url.searchParams.get('gallery')==='1',grouped:url.searchParams.get('grouped')==='1',provider:url.searchParams.get('provider')||'',favorite:url.searchParams.get('favorite')==='1'}));
     const paging=url.searchParams.has('limit')?{
      limit:Math.min(100,Math.max(1,Number.parseInt(url.searchParams.get('limit'),10)||40)),
      offset:Math.max(0,Number.parseInt(url.searchParams.get('offset'),10)||0),
