@@ -44,15 +44,24 @@ node scripts/import-collected.mjs --apply
 
 Windows 的实际部署仍需在目标机器验证；本包不含 Docker Desktop 安装程序或预构建镜像。
 
-## 归类规则更新后重新归类
+## 整理老数据
 
-新入库的提示词直接使用新规则；已入库的片段需要执行一次命令。手动归类、AI 归类的片段不会改动，原文不受影响，收藏的片段不会被删除。
+更新到带有整理功能的版本后，第一次运行 `start-windows.cmd` 会自动整理一次老数据：先备份到 `backup\`，再执行整理，完成后做标记，以后启动不再重复。备份或整理失败时，数据保持原样，服务照常启动，下次启动会再试。
 
-1. 运行 `backup-windows.cmd` 备份 PostgreSQL。
-2. 预览，不写数据库：`docker exec prompt-atlas-app-1 node scripts/reclassify.mjs`
-3. 确认数量后写入：`docker exec prompt-atlas-app-1 node scripts/reclassify.mjs --apply --backed-up`
+- 标签统一为中文，合并同义词，例如 woman、少女 都改为“女性”，去掉“人物”“person”这类泛词
+- 按新规则重新归类，识别“不要什么”的负向描述
+- 删除网页按钮文字、单独编号和小标题这类碎片
+- 原始提示词、图片、手动归类和 AI 归类的结果都不改动；收藏的片段会更新标签，但不会被删除
 
-加上 `--remove-noise` 会同时删除网页按钮文字、单独编号和小标题这类碎片。被识别为负向的片段会重建向量索引，配置了 Embedding API 时会产生少量调用。
+**让 AI 处理剩余部分（可选）**：双击 `organize-ai-windows.cmd`。它先显示还有多少条规则认不出、需要多少次请求，输入 Y 后才会把片段文字发送给 `.env` 里配置的解析服务，会产生用量。中途停止后再次运行会接着处理。
+
+手动查看或执行（在部署目录，使用 PostgreSQL 时）：
+
+```powershell
+docker compose --env-file .env --env-file .env.postgres -f compose.yaml -f compose.windows.yaml -f compose.postgres.yaml run --rm app node scripts/organize.mjs
+```
+
+不加参数只预览。恢复到整理前：停止服务后，用 `backup\` 中对应时间的备份还原。
 
 ## 分析重复片段
 

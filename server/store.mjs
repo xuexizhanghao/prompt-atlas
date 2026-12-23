@@ -2,7 +2,7 @@ import {openPostgres} from './postgres.mjs';
 import {taxonomy, classifyFragment, technicalEntries, matchesPath, isTaxFilter, groups, isGroupFilter, groupMajors, groupOf, groupEntries, isNegation, conceptOf, validPath, workflowResources} from '../src/taxonomy.js';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
-import {categories,score,matchesDirection, isNoise} from './parser.mjs';
+import {categories,score,matchesDirection,isNoise} from './parser.mjs';
 import {metadata,parseLocal} from './ai.mjs';
 import {normalizeAutoTitle,suggestTitle} from './title.mjs';
 import {hasBodyPart,fragmentEvidence} from './concepts.mjs';
@@ -11,6 +11,7 @@ import {embeddingText,semanticRank} from './search.mjs';
 import {sourceInfo,sourceKind,sources} from './sources.mjs';
 import {civitaiId} from './civitai.mjs';
 import {createPoses} from './poses.mjs';
+import {normalizeTags} from '../src/tag-words.js';
 import {conceptLabels,conceptWords,subConcepts} from '../src/sub-concepts.js';
 export function imageThemes(provider,generation){
  const values=provider==='civitai'?generation.civitai_tags:
@@ -202,7 +203,7 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
  }
  // 按当前规则重算已入库片段。只处理规则归类的片段；手动归类和 AI 归类保持不变。
  function reclassify({apply=false,removeNoise=false}={}){
-  const report={fragments:0,kept_manual_or_ai:0,paths_changed:0,marked_negative:0,noise:0,noise_removed:0,unclassified_before:0,unclassified_after:0};
+  const report={fragments:0,kept_manual_or_ai:0,paths_changed:0,tags_changed:0,marked_negative:0,noise:0,noise_removed:0,unclassified_before:0,unclassified_after:0};
   const changes=[],noise=[],original=db.prepare('SELECT original_text FROM prompts WHERE id=?');
   for(const row of db.prepare('SELECT id,prompt_id,text,start,category,tags,metadata,taxonomy_keys,favorite FROM fragments ORDER BY id').all()){
    report.fragments++;
@@ -211,20 +212,49 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
    report.unclassified_before+=empty(before);
    if(!row.favorite&&isNoise(row.text,/^[\[【]/.test(row.text)?original.get(row.prompt_id).original_text:'',row.start)){report.noise++;noise.push(row);if(removeNoise)continue;}
    const negative=isNegation(row.text)&&info.polarity!=='negative',next=negative?{...info,polarity:'negative'}:info,category=negative?'constraint':row.category;
-   const keys=taxonomyKeys(row.text,category,JSON.parse(row.tags),next);
-   report.unclassified_after+=empty(keys);report.marked_negative+=Number(negative);report.paths_changed+=Number(keys!==before);
-   if(negative||keys!==before)changes.push([category,JSON.stringify(next),keys,row.id,negative]);
+   const tags=normalizeTags(JSON.parse(row.tags)),tagText=JSON.stringify(tags),keys=taxonomyKeys(row.text,category,tags,next);
+   report.unclassified_after+=empty(keys);report.marked_negative+=Number(negative);report.paths_changed+=Number(keys!==before);report.tags_changed+=Number(tagText!==row.tags);
+   if(negative||keys!==before||tagText!==row.tags)changes.push([category,tagText,JSON.stringify(next),keys,row.id,negative]);
   }
   if(!apply)return report;
   exec('BEGIN');
   try{
-   const update=db.prepare('UPDATE fragments SET category=?,metadata=?,taxonomy_keys=? WHERE id=?'),stale=db.prepare('DELETE FROM fragment_embeddings WHERE fragment_id=?'),remove=db.prepare('DELETE FROM fragments WHERE id=?');
-   for(const [category,info,keys,id,negative] of changes){update.run(category,info,keys,id);if(negative)stale.run(id);}
+   const update=db.prepare('UPDATE fragments SET category=?,tags=?,metadata=?,taxonomy_keys=? WHERE id=?'),stale=db.prepare('DELETE FROM fragment_embeddings WHERE fragment_id=?'),remove=db.prepare('DELETE FROM fragments WHERE id=?');
+   for(const [category,tags,info,keys,id,negative] of changes){update.run(category,tags,info,keys,id);if(negative)stale.run(id);}
    if(removeNoise){
     const left=new Map();for(const {prompt_id,n} of db.prepare('SELECT prompt_id,count(*) AS n FROM fragments GROUP BY prompt_id').all())left.set(prompt_id,Number(n));
     for(const row of noise){if(left.get(row.prompt_id)<=1)continue;left.set(row.prompt_id,left.get(row.prompt_id)-1);stale.run(row.id);remove.run(row.id);report.noise_removed++;}
    }
    exec('COMMIT');return report;
+  }catch(e){exec('ROLLBACK');throw e;}
+ }
+ // 只执行一次的整理任务记录在这里，重复启动不会再次整理
+ db.exec('CREATE TABLE IF NOT EXISTS maintenance(name TEXT PRIMARY KEY,done_at TEXT NOT NULL,report TEXT NOT NULL)');
+ const maintenance={
+  done:name=>db.prepare('SELECT done_at FROM maintenance WHERE name=?').get(name)?.done_at||null,
+  finish:(name,report)=>{db.prepare('INSERT INTO maintenance(name,done_at,report) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET done_at=excluded.done_at,report=excluded.report').run(name,new Date().toISOString(),JSON.stringify(report));}
+ };
+ // 规则无法归类、也没有经过手动或 AI 归类的片段；相同文字只列一次
+ function looseFragments(){
+  const byText=new Map();
+  for(const row of db.prepare("SELECT id,text,metadata FROM fragments WHERE taxonomy_keys=? ORDER BY id").all('\n\n')){
+   if(Array.isArray(metadata(JSON.parse(row.metadata)).taxonomy_paths))continue;
+   if(!byText.has(row.text))byText.set(row.text,[]);byText.get(row.text).push(row.id);
+  }
+  return [...byText].map(([text,ids])=>({text,ids}));
+ }
+ // 返回空路径也会记下，表示 AI 已看过但没有合适的分类，不会反复请求
+ function saveAIPaths(items){
+  exec('BEGIN');
+  try{
+   const get=db.prepare('SELECT category,tags,metadata,text FROM fragments WHERE id=?'),update=db.prepare('UPDATE fragments SET category=?,metadata=?,taxonomy_keys=? WHERE id=?'),stale=db.prepare('DELETE FROM fragment_embeddings WHERE fragment_id=?');
+   for(const {ids,category,paths} of items)for(const id of ids){
+    const row=get.get(id);if(!row)continue;
+    const previous=metadata(JSON.parse(row.metadata));if(Array.isArray(previous.taxonomy_paths))continue;
+    const next=metadata({...previous,taxonomy_paths:paths,taxonomy_origin:'llm'}),to=row.category==='other'&&categories.some(c=>c.id===category)?category:row.category;
+    update.run(to,JSON.stringify(next),taxonomyKeys(row.text,to,JSON.parse(row.tags),next),id);if(to!==row.category)stale.run(id);
+   }
+   exec('COMMIT');
   }catch(e){exec('ROLLBACK');throw e;}
  }
  function pendingEmbeddings(key,limit=32){
@@ -261,7 +291,7 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
     db.prepare('INSERT INTO prompts(title,original_text,source,image,hash,generation,workflow,image_hash) VALUES (?,?,?,?,?,?,?,?)').run(...data).lastInsertRowid);
    const insert=db.prepare('INSERT INTO fragments(prompt_id,text,start,"end",category,tags,metadata,taxonomy_keys) VALUES (?,?,?,?,?,?,?,?)');
    for(const p of pieces){
-    const tags=[...new Set(p.tags)].slice(0,30),info=metadata(p.taxonomy_origin==='rule'?{...p,taxonomy_paths:undefined}:p);
+    const info=metadata(p.taxonomy_origin==='rule'?{...p,taxonomy_paths:undefined}:p),tags=(info.parser==='rule'?normalizeTags(p.tags):[...new Set(p.tags)]).slice(0,30);
     insert.run(id,p.text,p.start,p.end,p.category,JSON.stringify(tags),JSON.stringify(info),taxonomyKeys(p.text,p.category,tags,info));
    }
    db.exec('RELEASE add_prompt');if(ownTransaction)exec('COMMIT');return {id,count:pieces.length,duplicate:false,title};
@@ -298,7 +328,7 @@ export function createStore(path,{recoverBatches=true,postgresUrl}={}){
   }catch(e){exec('ROLLBACK');throw e;}
  }
  return {
-  poses,add, parse:parseLocal,
+  poses,maintenance,looseFragments,saveAIPaths,add, parse:parseLocal,
   createBatch(items){
    if(!Array.isArray(items)||!items.length||items.length>100)throw Error('每批允许 1–100 条提示词');
    const normalized=items.map(x=>{

@@ -1,5 +1,6 @@
 import {directionConflict,fragmentEvidence} from './concepts.mjs';
 import {isNegation} from '../src/taxonomy.js';
+import {normalizeTags} from '../src/tag-words.js';
 export const categories = [
   ['subject','主体','女性 男性 人物 少女 成年 模特 动物 建筑 商品'],
   ['face','面部与五官','眼睛 眼型 杏仁眼 眼尾 虹膜 睫毛 鼻梁 鼻尖 唇形 嘴唇 下巴 下颌 脸颊 眉毛 面部 五官 脸型'],
@@ -76,7 +77,7 @@ export function isNoise(value,source='',start=0){
 }
 export function parsePrompt(text){
  const kept=splitFragments(text,true);
- return kept.length?kept:splitFragments(text,false);
+ return (kept.length?kept:splitFragments(text,false)).map(f=>({...f,tags:normalizeTags(f.tags)}));
 }
 function splitFragments(text,skipNoise){
   const fragments=[];

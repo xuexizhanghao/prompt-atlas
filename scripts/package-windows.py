@@ -43,7 +43,8 @@ def archive(name, items):
 def files():
     for name in ['Dockerfile','compose.yaml','compose.local.yaml','compose.validation.yaml',
                  'compose.windows.yaml','.env.example','.dockerignore','.gitignore',
-                 'package.json','README.md','start-windows.cmd','stop-windows.cmd','backup-windows.cmd']:
+                 'package.json','README.md','start-windows.cmd','stop-windows.cmd','backup-windows.cmd','organize-ai-windows.cmd',
+                 'package-lock.json','compose.postgres.yaml']:
         yield ROOT / name, name
     for folder in ['server','src','scripts','tests','benchmarks','docs']:
         for p in sorted((ROOT / folder).rglob('*')):

@@ -1,6 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+chcp 65001 >nul
 set "DC=docker compose -f compose.yaml -f compose.windows.yaml"
 if exist ".env.postgres" set "DC=docker compose --env-file .env --env-file .env.postgres -f compose.yaml -f compose.windows.yaml -f compose.postgres.yaml"
 
@@ -35,7 +36,27 @@ rem ---- 5. One-time seed: copy ./data (restored backup) into the named volume w
 if errorlevel 1 goto failed
 
 :start_services
-rem ---- 6. Start and wait for the health check ----
+rem ---- 6. One-time tidy-up of existing data. A failure here never blocks startup and leaves the data unchanged ----
+if not exist ".env.postgres" goto organize_check
+%DC% up -d --wait postgres
+if errorlevel 1 goto unhealthy
+:organize_check
+%DC% run --rm app node scripts/organize.mjs --check
+set "ORGANIZE=%errorlevel%"
+if "%ORGANIZE%"=="0" goto start_app
+if not "%ORGANIZE%"=="10" goto organize_failed
+echo Organizing existing data (one time only). A backup is written to the backup folder first...
+%DC% stop app
+call "%~dp0backup-windows.cmd" --no-pause
+if errorlevel 1 goto organize_failed
+%DC% run --rm app node scripts/organize.mjs --apply --backed-up
+if errorlevel 1 goto organize_failed
+echo Optional: run organize-ai-windows.cmd to let AI classify what the rules could not.
+goto start_app
+:organize_failed
+echo [Data was not organized] Your data is unchanged. It will be tried again the next time you run this script.
+:start_app
+rem ---- 7. Start and wait for the health check ----
 %DC% up -d --wait
 if errorlevel 1 goto unhealthy
 echo Prompt Atlas started: http://localhost:%ATLAS_PORT%/

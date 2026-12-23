@@ -11,7 +11,7 @@ const table={
  '姿势与动作 / 整体姿势':['站姿|standing','坐姿|sitting|侧坐','躺姿','蹲姿'],
  '姿势与动作 / 躯干动作':['前倾','后仰','倚靠|leaning'],
  '姿势与动作 / 手部动作':['托腮|托下巴|撑下巴|chin rest|hand on chin|resting chin','轻触','手撑'],
- '姿势与动作 / 腿部动作':['盘腿','双腿交叠|crossed legs|交叠','跪姿|kneeling'],
+ '姿势与动作 / 腿部动作':['盘腿','双腿交叠|crossed legs','跪姿|kneeling'],
  '服装与配饰 / 服装面料':['丝绸|silk','牛仔'],
  '服装与配饰 / 首饰':['耳环|earrings','项链|necklace'],
  '场景与环境 / 场景类型':['室内|indoors','户外|outdoors'],
